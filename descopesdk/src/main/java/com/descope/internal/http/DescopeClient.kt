@@ -6,6 +6,7 @@ import com.descope.sdk.DescopeConfig
 import com.descope.sdk.DescopeSdk
 import com.descope.types.DeliveryMethod
 import com.descope.types.DescopeException
+import com.descope.types.DescopeWalletClaim
 import com.descope.types.OAuthProvider
 import com.descope.types.RevokeType
 import com.descope.types.RevokeType.AllSessions
@@ -195,6 +196,68 @@ internal open class DescopeClient(internal val config: DescopeConfig, internal v
         decoder = emptyResponse,
         body = mapOf(
             "transactionId" to transactionId,
+            "response" to response,
+        ),
+    )
+
+    // Wallet
+
+    suspend fun walletSignInStart(loginId: String, origin: String, options: List<SignInOptions>?): WalletStartServerResponse = post(
+        route = "auth/wallet/signin/start",
+        decoder = WalletStartServerResponse::fromJson,
+        headers = authorization(options?.refreshJwt),
+        body = mapOf(
+            "loginId" to loginId,
+            "origin" to origin,
+            "loginOptions" to options?.toMap(),
+        ),
+    )
+
+    suspend fun walletSignInFinish(transactionId: String, protocol: String, response: String): JwtServerResponse = post(
+        route = "auth/wallet/signin/finish",
+        decoder = JwtServerResponse::fromJson,
+        body = mapOf(
+            "transactionId" to transactionId,
+            "protocol" to protocol,
+            "response" to response,
+        ),
+    )
+
+    suspend fun walletEnrollStart(origin: String, claims: List<DescopeWalletClaim>, refreshJwt: String): WalletStartServerResponse = post(
+        route = "auth/wallet/update/start",
+        decoder = WalletStartServerResponse::fromJson,
+        headers = authorization(refreshJwt),
+        body = mapOf(
+            "origin" to origin,
+            "claims" to claims.map { mapOf("path" to it.path, "intentToRetain" to it.intentToRetain) },
+        ),
+    )
+
+    suspend fun walletEnrollFinish(transactionId: String, protocol: String, response: String): WalletFinishServerResponse = post(
+        route = "auth/wallet/update/finish",
+        decoder = WalletFinishServerResponse::fromJson,
+        body = mapOf(
+            "transactionId" to transactionId,
+            "protocol" to protocol,
+            "response" to response,
+        ),
+    )
+
+    suspend fun walletVerifyStart(origin: String, claims: List<DescopeWalletClaim>): WalletStartServerResponse = post(
+        route = "auth/wallet/verify/start",
+        decoder = WalletStartServerResponse::fromJson,
+        body = mapOf(
+            "origin" to origin,
+            "claims" to claims.map { mapOf("path" to it.path, "intentToRetain" to it.intentToRetain) },
+        ),
+    )
+
+    suspend fun walletVerifyFinish(transactionId: String, protocol: String, response: String): WalletFinishServerResponse = post(
+        route = "auth/wallet/verify/finish",
+        decoder = WalletFinishServerResponse::fromJson,
+        body = mapOf(
+            "transactionId" to transactionId,
+            "protocol" to protocol,
             "response" to response,
         ),
     )

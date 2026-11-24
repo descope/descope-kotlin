@@ -154,3 +154,14 @@ data class UpdateOptions(
     val addToLoginIds: Boolean,
     val onMergeUseExisting: Boolean,
 )
+
+/**
+ * A data element to request from the user's ID in a digital wallet.
+ *
+ * @property path the namespace and element identifier of the claim, e.g., `listOf("org.iso.18013.5.1", "given_name")`.
+ * @property intentToRetain whether the claim's value will be retained after the request.
+ */
+data class DescopeWalletClaim(
+    val path: List<String>,
+    val intentToRetain: Boolean = false,
+)

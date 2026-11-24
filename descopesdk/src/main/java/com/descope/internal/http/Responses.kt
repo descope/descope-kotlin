@@ -6,6 +6,7 @@ import com.descope.internal.others.stringOrEmptyAsNull
 import com.descope.internal.others.toBooleanMap
 import com.descope.internal.others.toObjectList
 import com.descope.internal.others.toStringList
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpCookie
 
@@ -251,6 +252,40 @@ internal data class PasskeyStartServerResponse(
                 transactionId = getString("transactionId"),
                 options = getString("options"),
                 create = getBoolean("create"),
+            )
+        }
+    }
+}
+
+internal data class WalletStartServerResponse(
+    val transactionId: String,
+    val requests: JSONArray,
+) {
+    companion object {
+        fun fromJson(json: String, cookies: List<HttpCookie>) = JSONObject(json).run {
+            WalletStartServerResponse(
+                transactionId = getString("transactionId"),
+                requests = getJSONArray("requests"),
+            )
+        }
+    }
+}
+
+internal data class WalletFinishServerResponse(
+    val walletId: String?,
+    val docType: String,
+    val jurisdiction: String,
+    val claims: Map<String, Any>,
+    val missing: List<List<String>>,
+) {
+    companion object {
+        fun fromJson(json: String, cookies: List<HttpCookie>) = JSONObject(json).run {
+            WalletFinishServerResponse(
+                walletId = stringOrEmptyAsNull("walletId"),
+                docType = optString("docType"),
+                jurisdiction = optString("jurisdiction"),
+                claims = optionalMap("claims"),
+                missing = optJSONArray("missing")?.toObjectList()?.map { it.optJSONArray("path")?.toStringList() ?: emptyList() } ?: emptyList(),
             )
         }
     }

@@ -122,6 +122,12 @@ class DescopeException(
         val passkeyCancelled = DescopeException(code = "K110002", desc = "Passkey authentication cancelled")
         val passkeyNoPasskeys = DescopeException(code = "K110003", desc = "No passkeys found")
 
+        val walletFailed = DescopeException(code = "K140001", desc = "Wallet request failed")
+        val walletCancelled = DescopeException(code = "K140002", desc = "Wallet request cancelled")
+        val walletUnsupported = DescopeException(code = "K140003", desc = "Wallet requests not supported on this device")
+        val walletNotEnrolled = DescopeException(code = "E067213", desc = API_DESC)
+        val walletAlreadyBound = DescopeException(code = "E067212", desc = API_DESC)
+
         val oauthNativeFailed = DescopeException(code = "K120001", desc = "Sign in with Google failed")
         val oauthNativeCancelled = DescopeException(code = "K120002", desc = "Sign in with Google cancelled")
         
