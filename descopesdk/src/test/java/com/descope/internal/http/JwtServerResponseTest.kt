@@ -102,4 +102,13 @@ class JwtServerResponseTest {
         val response = JwtServerResponse.fromJson(json, emptyList())
         assertTrue(response.flowOutput.isEmpty())
     }
+
+    @Test
+    fun sessionJwt_fromBodyWhenOnlyRefreshCookie() {
+        // ML-DSA session tokens are too large for a cookie, so they only arrive in the body
+        val json = """{"sessionJwt": "mldsa-session", "firstSeen": false}"""
+        val response = JwtServerResponse.fromJson(json, listOf(java.net.HttpCookie(REFRESH_COOKIE_NAME, "refresh")))
+        assertEquals("mldsa-session", response.sessionJwt)
+        assertEquals("refresh", response.refreshJwt)
+    }
 }
