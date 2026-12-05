@@ -615,6 +615,7 @@ private fun makeDefaultHeaders(config: DescopeConfig, systemInfo: SystemInfo): M
         "x-descope-platform-name" to "android",
         "x-descope-platform-version" to systemInfo.platformVersion,
         "x-descope-project-id" to config.projectId,
+        "x-descope-protocol-version" to "2",
     ).apply {
         systemInfo.appName?.let { put("x-descope-app-name", it) }
         systemInfo.appVersion?.let { put("x-descope-app-version", it) }

@@ -4,8 +4,10 @@ import com.descope.android.findJwtInCookies
 import com.descope.internal.http.REFRESH_COOKIE_NAME
 import com.descope.internal.http.SESSION_COOKIE_NAME
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.HttpCookie
+import java.util.Base64
 
 class TokenTest {
 
@@ -62,6 +64,21 @@ class TokenTest {
         // Tenant Authorization
         assertEquals(listOf("a", "b", "c"), token.permissions(tenant = "tenant"))
         assertEquals(listOf("admin"), token.roles(tenant = "tenant"))
+    }
+
+    @Test
+    fun jwt_decode_mlDsa() {
+        // ML-DSA-44 tokens have a different alg header and a ~2.4 KB signature, decoding must not care
+        val header = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"ML-DSA-44","kid":"K1","typ":"JWT"}""".toByteArray())
+        val signature = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(2420) { it.toByte() })
+        val jwt = "$header.${jwtWithLargeExp.split(".")[1]}.$signature"
+        assertTrue(jwt.length > 3000)
+
+        val token = Token(jwt)
+        assertEquals(jwt, token.jwt)
+        assertEquals("9999999999", token.entityId)
+        assertEquals("P789", token.projectId)
+        assertEquals(4102444800000, token.expiresAt)
     }
 
     @Test
