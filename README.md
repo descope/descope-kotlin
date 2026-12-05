@@ -592,6 +592,41 @@ try {
 // Exit loading state...
 ```
 
+### Digital Wallets
+
+Users can sign in with an ID they keep in a digital wallet, such as a mobile driver's license, after they enroll it while signed in.
+Configure your wallet settings on the [Descope console](https://app.descope.com/settings/authentication/wallet), and add your app's signing certificate fingerprints to them.
+Wallet requests need Android 9 (API 28) or later and a recent version of Google Play services, which you can check with `Descope.wallet.isSupported`.
+
+**Note:** The wallet operations are all suspending functions that perform
+network requests before and after displaying the wallet view.
+It is thus recommended to switch the user interface to a loading state before
+calling them, otherwise the user might accidentally interact with the app when
+the wallet view is not being displayed.
+
+```kotlin
+// Enroll an ID for a signed in user
+val document = Descope.wallet.enroll(this@MyActivity, refreshJwt = session.refreshJwt)
+
+// Later on, sign in with the enrolled ID
+try {
+    val authResponse = Descope.wallet.signIn(this@MyActivity, loginId)
+    val session = DescopeSession(authResponse)
+    Descope.sessionManager.manageSession(session)
+} catch (e: DescopeException) {
+    // Handle errors here
+}
+```
+
+To verify an ID without signing in, request the claims you need.
+The returned claims aren't signed, so your backend shouldn't accept them from the app as proof.
+
+```kotlin
+val claims = listOf(DescopeWalletClaim(listOf("org.iso.18013.5.1", "age_over_18")))
+val document = Descope.wallet.verify(this@MyActivity, claims)
+val isAdult = (document.claims["org.iso.18013.5.1"] as? Map<*, *>)?.get("age_over_18") == true
+```
+
 ### TOTP Authentication
 
 The user can authenticate using an authenticator app, such as Google Authenticator.

@@ -12,6 +12,8 @@ import com.descope.types.DeliveryMethod
 import com.descope.types.DescopeException
 import com.descope.types.DescopeTenant
 import com.descope.types.DescopeUser
+import com.descope.types.DescopeWalletClaim
+import com.descope.types.DescopeWalletDocument
 import com.descope.types.EnchantedLinkResponse
 import com.descope.types.RevokeType
 import com.descope.types.OAuthProvider
@@ -848,6 +850,66 @@ interface DescopePasskey {
      */
     @RequiresApi(Build.VERSION_CODES.P)
     suspend fun add(context: Context, loginId: String, refreshJwt: String)
+}
+
+/**
+ * Authenticate users using IDs in digital wallets.
+ *
+ * The operations in this interface are all suspending functions that perform network
+ * requests before and after displaying the wallet's view. It is thus recommended to
+ * switch the user interface to a loading state before calling these functions, otherwise
+ * the user might accidentally interact with the app when the wallet view is not being displayed.
+ *
+ * Cancelling a call doesn't dismiss the wallet view, which stays open until the user closes it.
+ *
+ * - **Important**: Before wallet requests are possible, add your app's signing certificate
+ * fingerprints to the wallet settings in the Descope console.
+ */
+interface DescopeWallet {
+    /**
+     * Whether wallet requests are supported on this device.
+     *
+     * @param context The Android context being run.
+     * @return `true` on API 28 and later with a version of Google Play services that supports digital credentials.
+     */
+    fun isSupported(context: Context): Boolean
+
+    /**
+     * Authenticates an existing user by prompting for an ID they previously enrolled.
+     *
+     * @param context The Android context being run - should be an Activity context.
+     * @param loginId What identifies the user when logging in.
+     * @param options Additional behaviors to perform during authentication.
+     * @return An [AuthenticationResponse] value upon successful authentication.
+     * @throws DescopeException.walletCancelled if the user cancels the wallet view or has no matching ID.
+     */
+    @RequiresApi(Build.VERSION_CODES.P)
+    suspend fun signIn(context: Context, loginId: String, options: List<SignInOptions>? = null): AuthenticationResponse
+
+    /**
+     * Updates an existing user by enrolling an ID from their digital wallet as an authentication method.
+     *
+     * @param context The Android context being run - should be an Activity context.
+     * @param refreshJwt The `refreshJwt` from an active [DescopeSession].
+     * @param claims Additional claims to request from the ID.
+     * @return A [DescopeWalletDocument] value with the enrolled ID's details and claims.
+     * @throws DescopeException.walletCancelled if the user cancels the wallet view or has no matching ID.
+     */
+    @RequiresApi(Build.VERSION_CODES.P)
+    suspend fun enroll(context: Context, refreshJwt: String, claims: List<DescopeWalletClaim> = emptyList()): DescopeWalletDocument
+
+    /**
+     * Verifies an ID from the user's digital wallet without authenticating them.
+     *
+     * The returned claims aren't signed, so your backend shouldn't accept them from the app as proof.
+     *
+     * @param context The Android context being run - should be an Activity context.
+     * @param claims The claims to request from the ID, or the project's default claims when empty.
+     * @return A [DescopeWalletDocument] value with the verified ID's details and claims.
+     * @throws DescopeException.walletCancelled if the user cancels the wallet view or has no matching ID.
+     */
+    @RequiresApi(Build.VERSION_CODES.P)
+    suspend fun verify(context: Context, claims: List<DescopeWalletClaim> = emptyList()): DescopeWalletDocument
 }
 
 /**
