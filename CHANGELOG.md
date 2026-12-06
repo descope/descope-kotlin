@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.0](https://github.com/descope/descope-kotlin/compare/0.24.0...0.25.0) (2026-12-05)
+
+
+### Features
+
+* add isExternalPasskey to AuthenticationResponse ([#392](https://github.com/descope/descope-kotlin/issues/392)) ([ee43912](https://github.com/descope/descope-kotlin/commit/ee4391208958ee6fc512617db291d12b32cc27e0))
+* send x-descope-protocol-version 2 to support ML-DSA session tokens ([#402](https://github.com/descope/descope-kotlin/issues/402)) ([90b86a7](https://github.com/descope/descope-kotlin/commit/90b86a7503b2287f9ad4d79eba39ee98eeb98c88))
+
 ## [0.24.0](https://github.com/descope/descope-kotlin/compare/0.23.0...0.24.0) (2026-11-16)
 
 
