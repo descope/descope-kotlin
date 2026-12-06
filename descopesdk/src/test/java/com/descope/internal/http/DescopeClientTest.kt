@@ -73,11 +73,21 @@ class DescopeClientTest {
         assertEquals("response body", client.post("auth/test", { body, _ -> body }))
     }
 
-    private fun mockClient(code: Int, responseBody: String, responseHeaders: Map<String, List<String>> = emptyMap()): DescopeClient {
+    @Test
+    fun requests_sendProtocolVersionHeader() = runTest {
+        var sentHeaders: Map<String, String> = emptyMap()
+        val client = mockClient(code = 200, responseBody = "{}") { sentHeaders = it }
+        client.post("auth/test", { _, _ -> })
+        assertEquals("2", sentHeaders["x-descope-protocol-version"])
+    }
+
+    private fun mockClient(code: Int, responseBody: String, responseHeaders: Map<String, List<String>> = emptyMap(), onRequest: (Map<String, String>) -> Unit = {}): DescopeClient {
         val config = DescopeConfig("p1").apply {
             networkClient = object : DescopeNetworkClient {
-                override suspend fun sendRequest(url: URL, method: String, body: Map<String, Any?>?, headers: Map<String, String>) =
-                    DescopeNetworkClient.Response(code = code, body = responseBody, headers = responseHeaders)
+                override suspend fun sendRequest(url: URL, method: String, body: Map<String, Any?>?, headers: Map<String, String>): DescopeNetworkClient.Response {
+                    onRequest(headers)
+                    return DescopeNetworkClient.Response(code = code, body = responseBody, headers = responseHeaders)
+                }
             }
         }
         return DescopeClient(config, object : SystemInfo {
