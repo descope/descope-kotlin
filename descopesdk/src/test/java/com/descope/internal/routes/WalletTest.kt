@@ -153,14 +153,14 @@ class WalletTest {
         }
         client.walletVerifyStart("android:apk-key-hash:abc", claims)
 
-        client.response = WalletFinishServerResponse(null, "org.iso.18013.5.1.mDL", "US-CA", mapOf("age_over_18" to true), emptyList())
+        client.response = WalletFinishServerResponse(null, "org.iso.18013.5.1.mDL", "US-CA", mapOf("org.iso.18013.5.1" to mapOf("age_over_18" to true)), emptyList())
         client.assert = { route: String, body: Map<String, Any?>, _: Map<String, String>, _: Map<String, String?> ->
             assertEquals("auth/wallet/verify/finish", route)
             assertEquals(mapOf("transactionId" to "tx1", "protocol" to "openid4vp-v1-unsigned", "response" to "vp-token"), body)
         }
         val document = client.walletVerifyFinish("tx1", "openid4vp-v1-unsigned", "vp-token").convert()
         assertNull(document.walletId)
-        assertEquals(mapOf("age_over_18" to true), document.claims)
+        assertEquals(mapOf("org.iso.18013.5.1" to mapOf("age_over_18" to true)), document.claims)
         assertEquals(2, client.calls)
     }
 
@@ -174,12 +174,13 @@ class WalletTest {
     @Test
     fun decodesEnrolledDocument() {
         val json = """{"walletId":"w1","docType":"org.iso.18013.5.1.mDL","jurisdiction":"US-CA","protocol":"openid4vp-v1-unsigned",""" +
-            """"claims":{"given_name":"Andy","age_over_21":true},"missing":[{"path":["org.iso.18013.5.1","portrait"]}]}"""
+            """"claims":{"org.iso.18013.5.1":{"given_name":"Andy","age_over_21":true}},"missing":[{"path":["org.iso.18013.5.1","portrait"]}],""" +
+            """"origin":"android:apk-key-hash:abc","encrypted":false,"verifiedAt":1764781746}"""
         val document = WalletFinishServerResponse.fromJson(json, emptyList()).convert()
         assertEquals("w1", document.walletId)
         assertEquals("org.iso.18013.5.1.mDL", document.docType)
         assertEquals("US-CA", document.jurisdiction)
-        assertEquals(mapOf("given_name" to "Andy", "age_over_21" to true), document.claims)
+        assertEquals(mapOf("org.iso.18013.5.1" to mapOf("given_name" to "Andy", "age_over_21" to true)), document.claims)
         assertEquals(listOf(listOf("org.iso.18013.5.1", "portrait")), document.missing)
     }
 }
