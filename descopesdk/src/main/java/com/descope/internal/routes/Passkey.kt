@@ -91,13 +91,13 @@ private fun convertOptions(options: String): String {
 }
 
 @RequiresApi(Build.VERSION_CODES.P)
-fun getPackageOrigin(context: Context): String {
+fun getPackageOrigin(context: Context, error: DescopeException = DescopeException.passkeyFailed): String {
     val packageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
 
     // nullable according to source code (even though the signatures claim otherwise)
     val signers = packageInfo?.signingInfo?.apkContentsSigners
     if (signers.isNullOrEmpty()) {
-        throw DescopeException.passkeyFailed.with(message = "Failed to find signing certificates")
+        throw error.with(message = "Failed to find signing certificates")
     }
 
     val cert = signers[0].toByteArray()
@@ -107,7 +107,7 @@ fun getPackageOrigin(context: Context): String {
         val encoded = Base64.encodeToString(certHash, Base64.NO_PADDING or Base64.NO_WRAP or Base64.URL_SAFE)
         return "android:apk-key-hash:$encoded"
     } catch (_: Exception) {
-        throw DescopeException.passkeyFailed.with(message = "Failed to encode origin")
+        throw error.with(message = "Failed to encode origin")
     }
 }
 

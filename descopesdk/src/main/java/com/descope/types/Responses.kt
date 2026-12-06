@@ -115,3 +115,20 @@ class PasswordPolicy (
     val number: Boolean,
     val nonAlphanumeric: Boolean,
 )
+
+/**
+ * Returned from wallet enrollment and verification calls.
+ *
+ * @property walletId the identifier of the ID that was enrolled for the user, or `null` when verifying.
+ * @property docType the document type of the ID, e.g., `org.iso.18013.5.1.mDL`.
+ * @property jurisdiction the jurisdiction that issued the ID, e.g., `US-CA`.
+ * @property claims the values of the requested claims that the wallet disclosed, keyed by namespace and then element identifier.
+ * @property missing the paths of the requested claims that the wallet didn't disclose.
+ */
+data class DescopeWalletDocument(
+    val walletId: String?,
+    val docType: String,
+    val jurisdiction: String,
+    val claims: Map<String, Any>,
+    val missing: List<List<String>>,
+)

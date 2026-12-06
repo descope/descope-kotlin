@@ -17,6 +17,7 @@ import com.descope.sdk.DescopePush
 import com.descope.sdk.DescopeSdk
 import com.descope.sdk.DescopeSso
 import com.descope.sdk.DescopeTotp
+import com.descope.sdk.DescopeWallet
 import com.descope.session.DescopeSession
 import com.descope.session.DescopeSessionManager
 
@@ -116,6 +117,10 @@ object Descope {
     /** Authentication with passwords. */
     val password: DescopePassword
         get() = sdk.password
+
+    /** Authentication and verification with digital wallets. */
+    val wallet: DescopeWallet
+        get() = sdk.wallet
 
     /** Authentication with push notifications. */
     val push: DescopePush

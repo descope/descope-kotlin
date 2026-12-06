@@ -23,10 +23,12 @@ import com.descope.internal.others.isUnsafeEnabled
 import com.descope.internal.others.parseServerError
 import com.descope.internal.others.stringOrEmptyAsNull
 import com.descope.internal.others.with
+import com.descope.internal.routes.isWalletSupported
 import com.descope.internal.routes.isWebAuthnSupported
 import com.descope.sdk.DescopeLogger
 import com.descope.sdk.DescopeSdk
 import com.descope.types.DescopeException
+import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -194,7 +196,7 @@ internal class FlowBridge(val webView: WebView) {
 
         webView.evaluateJavascript(loggingScript, {})
 
-        val setupScript = makeSetupScript(DescopeSystemInfo.getInstance(webView.context))
+        val setupScript = makeSetupScript(DescopeSystemInfo.getInstance(webView.context), isWalletSupported(webView.context))
         webView.evaluateJavascript(setupScript, {})
 
         listener?.onLoaded()
@@ -321,6 +323,7 @@ internal sealed class FlowBridgeRequest {
     class WebAuth(val variant: String, val startUrl: String) : FlowBridgeRequest()
     class WebAuthnCreate(val transactionId: String, val options: String) : FlowBridgeRequest()
     class WebAuthnGet(val transactionId: String, val options: String) : FlowBridgeRequest()
+    class WalletGet(val transactionId: String, val requests: JSONArray) : FlowBridgeRequest()
 
     val type
         get() = when (this) {
@@ -328,6 +331,7 @@ internal sealed class FlowBridgeRequest {
             is WebAuth -> variant
             is WebAuthnCreate -> "webauthnCreate"
             is WebAuthnGet -> "webauthnGet"
+            is WalletGet -> "walletGet"
         }
 
     companion object {
@@ -340,6 +344,7 @@ internal sealed class FlowBridgeRequest {
                     "oauthWeb", "sso", "externalAuth" -> WebAuth(variant = type, startUrl = getString("startUrl"))
                     "webauthnCreate" -> WebAuthnCreate(transactionId = getString("transactionId"), options = getString("options"))
                     "webauthnGet" -> WebAuthnGet(transactionId = getString("transactionId"), options = getString("options"))
+                    "walletGet" -> WalletGet(transactionId = getString("transactionId"), requests = getJSONArray("requests"))
                     else -> throw DescopeException.flowFailed.with(message = "Unexpected server response in flow")
                 }
             }
@@ -351,13 +356,15 @@ internal sealed class FlowBridgeResponse {
     class OAuthNative(val stateId: String, val identityToken: String) : FlowBridgeResponse()
     class WebAuthn(val type: String, val transactionId: String, val response: String) : FlowBridgeResponse()
     class DeepLink(val type: String, val url: String) : FlowBridgeResponse()
-    class Failure(val failure: String) : FlowBridgeResponse()
+    class Wallet(val transactionId: String, val protocol: String, val response: String) : FlowBridgeResponse()
+    class Failure(val failure: String, val failureReason: String? = null, val failureMessage: String? = null) : FlowBridgeResponse()
 
     val typeName: String
         get() = when (this) {
             is OAuthNative -> "oauthNative"
             is WebAuthn -> type
             is DeepLink -> type
+            is Wallet -> "walletGet"
             is Failure -> "failure"
         }
 
@@ -374,7 +381,16 @@ internal sealed class FlowBridgeResponse {
                 put("response", response)
             }.toString()
             is DeepLink -> JSONObject().apply { put("url", url) }.toString()
-            is Failure -> JSONObject().apply { put("failure", failure) }.toString()
+            is Wallet -> JSONObject().apply {
+                put("transactionId", transactionId)
+                put("walletProtocol", protocol)
+                put("response", response)
+            }.toString()
+            is Failure -> JSONObject().apply {
+                put("failure", failure)
+                failureReason?.let { put("failureReason", it) }
+                failureMessage?.let { put("failureMessage", it) }
+            }.toString()
         }
 }
 
@@ -417,7 +433,7 @@ private const val loggingScript = """
 })();
 """
 
-private fun makeSetupScript(systemInfo: SystemInfo) = """
+private fun makeSetupScript(systemInfo: SystemInfo, walletSupported: Boolean) = """
 
 window.descopeBridge = {
     hostInfo: {
@@ -429,6 +445,7 @@ window.descopeBridge = {
         appVersion: ${systemInfo.appVersion.javaScriptLiteralString()},
         device: ${systemInfo.device.javaScriptLiteralString()},
         webauthn: $isWebAuthnSupported,
+        wallet: $walletSupported,
     },
 
     abortFlow(reason) {

@@ -21,6 +21,7 @@ import com.descope.internal.routes.Password
 import com.descope.internal.routes.Push
 import com.descope.internal.routes.Sso
 import com.descope.internal.routes.Totp
+import com.descope.internal.routes.Wallet
 import com.descope.internal.others.with
 import com.descope.session.DescopeSessionManager
 import com.descope.session.SessionStorage
@@ -37,6 +38,7 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
     val sso: DescopeSso
     val passkey: DescopePasskey
     val password: DescopePassword
+    val wallet: DescopeWallet
     val push: DescopePush
     @Deprecated(message = "Use DescopeFlowView instead")
     val flow: DescopeFlow
@@ -66,6 +68,7 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
         sso = Sso(client, deepLinkReceiver)
         passkey = Passkey(client)
         password = Password(client)
+        wallet = Wallet(client)
         push = Push(client)
         flow = Flow(client)
         // init session manager
