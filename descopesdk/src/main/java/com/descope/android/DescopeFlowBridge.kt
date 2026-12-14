@@ -29,6 +29,7 @@ import com.descope.sdk.DescopeLogger
 import com.descope.sdk.DescopeSdk
 import com.descope.types.DescopeException
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -324,6 +325,7 @@ internal sealed class FlowBridgeRequest {
     class WebAuthnCreate(val transactionId: String, val options: String) : FlowBridgeRequest()
     class WebAuthnGet(val transactionId: String, val options: String) : FlowBridgeRequest()
     class WalletGet(val transactionId: String, val requests: JSONArray) : FlowBridgeRequest()
+    class Unsupported(val name: String) : FlowBridgeRequest()
 
     val type
         get() = when (this) {
@@ -332,20 +334,26 @@ internal sealed class FlowBridgeRequest {
             is WebAuthnCreate -> "webauthnCreate"
             is WebAuthnGet -> "webauthnGet"
             is WalletGet -> "walletGet"
+            is Unsupported -> name
         }
 
     companion object {
-        fun fromJson(jsonString: String): FlowBridgeRequest {
-            val json = JSONObject(jsonString)
+        fun fromJson(jsonString: String): FlowBridgeRequest = try {
+            parse(JSONObject(jsonString))
+        } catch (e: JSONException) {
+            throw DescopeException.flowFailed.with(message = "Invalid JSON data in flow native event", cause = e)
+        }
+
+        private fun parse(json: JSONObject): FlowBridgeRequest {
             val type = json.getString("type")
-            return json.getJSONObject("payload").run {
+            return (json.optJSONObject("payload") ?: JSONObject()).run {
                 when (type) {
                     "oauthNative" -> OAuthNative(start = getJSONObject("start"))
                     "oauthWeb", "sso", "externalAuth" -> WebAuth(variant = type, startUrl = getString("startUrl"))
                     "webauthnCreate" -> WebAuthnCreate(transactionId = getString("transactionId"), options = getString("options"))
                     "webauthnGet" -> WebAuthnGet(transactionId = getString("transactionId"), options = getString("options"))
                     "walletGet" -> WalletGet(transactionId = getString("transactionId"), requests = getJSONArray("requests"))
-                    else -> throw DescopeException.flowFailed.with(message = "Unexpected server response in flow")
+                    else -> Unsupported(name = type)
                 }
             }
         }

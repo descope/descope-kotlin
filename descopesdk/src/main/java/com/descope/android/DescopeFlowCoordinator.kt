@@ -299,8 +299,14 @@ class DescopeFlowCoordinator(val webView: WebView) {
                 is FlowBridgeRequest.WebAuthnCreate -> handleWebAuthnCreate(request)
                 is FlowBridgeRequest.WebAuthnGet -> handleWebAuthnGet(request)
                 is FlowBridgeRequest.WalletGet -> handleWalletGet(request)
+                is FlowBridgeRequest.Unsupported -> handleUnsupported(request)
             }
         }
+    }
+
+    private fun handleUnsupported(request: FlowBridgeRequest.Unsupported) {
+        logger.error("Unsupported native request in flow", request.type)
+        sendResponse(FlowBridgeResponse.Failure("BridgeRequestUnsupported", request.type))
     }
 
     private suspend fun handleOAuthNative(request: FlowBridgeRequest.OAuthNative) {
