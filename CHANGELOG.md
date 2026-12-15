@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.26.0](https://github.com/descope/descope-kotlin/compare/0.25.0...0.26.0) (2026-12-15)
+
+
+### Features
+
+* add wallet APIs and present wallet requests from flows with Credential Manager ([#401](https://github.com/descope/descope-kotlin/issues/401)) ([62b1277](https://github.com/descope/descope-kotlin/commit/62b127768b49e6f40b966d3321527d392b9f3996))
+
+
+### Bug Fixes
+
+* don't crash on malformed flow bridge messages, and report unknown requests back to the flow ([#405](https://github.com/descope/descope-kotlin/issues/405)) ([df4cfcb](https://github.com/descope/descope-kotlin/commit/df4cfcbee95c0684777816db86ef7fd824f63ed8))
+
 ## [0.25.0](https://github.com/descope/descope-kotlin/compare/0.24.0...0.25.0) (2026-12-05)
 
 
