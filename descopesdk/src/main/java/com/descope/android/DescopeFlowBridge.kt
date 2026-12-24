@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.net.toUri
 import com.descope.internal.http.REFRESH_COOKIE_NAME
 import com.descope.internal.http.SESSION_COOKIE_NAME
 import com.descope.internal.http.failureFromResponseCode
@@ -264,7 +265,7 @@ internal class FlowBridge(val webView: WebView) {
         attempts = 1
         alreadyFound = false
         handler.removeCallbacks(retryRunnable)
-        webView.loadUrl(url)
+        load(url)
     }
 
     fun reload() {
@@ -273,7 +274,18 @@ internal class FlowBridge(val webView: WebView) {
         alreadySetUp = false // the bridge might have been set up in an error page
         attempts++
         logger.info("Retrying to load flow (attempt $attempts)")
-        webView.loadUrl(url)
+        load(url)
+    }
+
+    private fun load(url: String) {
+        val hasFragment = url.contains("#")
+        val isCurrentUrl = webView.url?.normalizedUrl() == url.normalizedUrl()
+        if (hasFragment && isCurrentUrl) {
+            // calling loadUrl here would only scroll the page to the fragment
+            webView.reload()
+        } else {
+            webView.loadUrl(url)
+        }
     }
 
     // Bridge API
@@ -415,6 +427,20 @@ internal sealed class FlowBridgeResponse {
 private fun createRetryRunnable(ref: WeakReference<FlowBridge>) = Runnable {
     val bridge = ref.get() ?: return@Runnable
     bridge.reload()
+}
+
+// URL
+
+// The webview reports its URL with a lowercase host and a non-empty path
+private fun String.normalizedUrl(): Uri {
+    val uri = toUri()
+    val builder = uri.buildUpon()
+    builder.scheme(uri.scheme?.lowercase())
+    builder.encodedAuthority(uri.encodedAuthority?.lowercase())
+    if (uri.encodedPath.isNullOrEmpty()) {
+        builder.encodedPath("/")
+    }
+    return builder.build()
 }
 
 // JavaScript
