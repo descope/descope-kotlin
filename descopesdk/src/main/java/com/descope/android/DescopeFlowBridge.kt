@@ -58,6 +58,7 @@ internal class FlowBridge(val webView: WebView) {
 
     private val handler = Handler(Looper.getMainLooper())
     private var alreadySetUp = false
+    private var alreadyFound = false
     private var startedAt = 0L
     private var attempts = 0
 
@@ -78,6 +79,7 @@ internal class FlowBridge(val webView: WebView) {
         val json = JSONObject(data)
         handler.post {
             attributes.refreshCookieName = json.stringOrEmptyAsNull("refreshCookieName")
+            alreadyFound = true
             listener?.onFound()
         }
     }
@@ -231,7 +233,7 @@ internal class FlowBridge(val webView: WebView) {
 
     private fun scheduleRetryAfterError(): Boolean {
         val retryIn = attempts * retryInterval
-        if (alreadySetUp || System.currentTimeMillis() - startedAt + retryIn > retryWindow) {
+        if (alreadyFound || System.currentTimeMillis() - startedAt + retryIn > retryWindow) {
             return false
         }
 
@@ -259,11 +261,14 @@ internal class FlowBridge(val webView: WebView) {
         alreadySetUp = false
         startedAt = System.currentTimeMillis()
         attempts = 1
+        alreadyFound = false
         webView.loadUrl(url)
     }
 
     fun reload() {
         val url = flow?.url ?: return
+        if (alreadyFound) return // the flow was started again while waiting to retry
+        alreadySetUp = false // the bridge might have been set up in an error page
         attempts++
         logger.info("Retrying to load flow (attempt $attempts)")
         webView.loadUrl(url)
