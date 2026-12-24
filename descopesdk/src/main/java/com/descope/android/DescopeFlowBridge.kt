@@ -57,6 +57,7 @@ internal class FlowBridge(val webView: WebView) {
     var attributes = FlowBridgeAttributes()
 
     private val handler = Handler(Looper.getMainLooper())
+    private val retryRunnable = createRetryRunnable(WeakReference(this))
     private var alreadySetUp = false
     private var alreadyFound = false
     private var startedAt = 0L
@@ -232,14 +233,14 @@ internal class FlowBridge(val webView: WebView) {
     }
 
     private fun scheduleRetryAfterError(): Boolean {
+        handler.removeCallbacks(retryRunnable) // the same load can fail more than once
         val retryIn = attempts * retryInterval
         if (alreadyFound || System.currentTimeMillis() - startedAt + retryIn > retryWindow) {
             return false
         }
 
         logger.info("Will retry to load in $retryIn ms")
-        val ref = WeakReference(this)
-        handler.postDelayed(createRetryRunnable(ref), retryIn)
+        handler.postDelayed(retryRunnable, retryIn)
         return true
     }
 
@@ -262,12 +263,13 @@ internal class FlowBridge(val webView: WebView) {
         startedAt = System.currentTimeMillis()
         attempts = 1
         alreadyFound = false
+        handler.removeCallbacks(retryRunnable)
         webView.loadUrl(url)
     }
 
     fun reload() {
         val url = flow?.url ?: return
-        if (alreadyFound) return // the flow was started again while waiting to retry
+        if (alreadyFound) return // the flow was found despite the error
         alreadySetUp = false // the bridge might have been set up in an error page
         attempts++
         logger.info("Retrying to load flow (attempt $attempts)")
