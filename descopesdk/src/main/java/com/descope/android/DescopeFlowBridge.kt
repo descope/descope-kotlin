@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.net.toUri
 import com.descope.internal.http.REFRESH_COOKIE_NAME
 import com.descope.internal.http.SESSION_COOKIE_NAME
 import com.descope.internal.http.failureFromResponseCode
@@ -58,7 +59,9 @@ internal class FlowBridge(val webView: WebView) {
     var attributes = FlowBridgeAttributes()
 
     private val handler = Handler(Looper.getMainLooper())
+    private val retryRunnable = createRetryRunnable(WeakReference(this))
     private var alreadySetUp = false
+    private var alreadyFound = false
     private var startedAt = 0L
     private var attempts = 0
 
@@ -93,6 +96,7 @@ internal class FlowBridge(val webView: WebView) {
         handler.post {
             this.origin = origin
             attributes.refreshCookieName = json.stringOrEmptyAsNull("refreshCookieName")
+            alreadyFound = true
             listener?.onFound()
         }
     }
@@ -245,14 +249,14 @@ internal class FlowBridge(val webView: WebView) {
     }
 
     private fun scheduleRetryAfterError(): Boolean {
+        handler.removeCallbacks(retryRunnable) // the same load can fail more than once
         val retryIn = attempts * retryInterval
-        if (alreadySetUp || System.currentTimeMillis() - startedAt + retryIn > retryWindow) {
+        if (alreadyFound || System.currentTimeMillis() - startedAt + retryIn > retryWindow) {
             return false
         }
 
         logger.info("Will retry to load in $retryIn ms")
-        val ref = WeakReference(this)
-        handler.postDelayed(createRetryRunnable(ref), retryIn)
+        handler.postDelayed(retryRunnable, retryIn)
         return true
     }
 
@@ -276,14 +280,29 @@ internal class FlowBridge(val webView: WebView) {
         origin = null
         startedAt = System.currentTimeMillis()
         attempts = 1
-        webView.loadUrl(url)
+        alreadyFound = false
+        handler.removeCallbacks(retryRunnable)
+        load(url)
     }
 
     fun reload() {
         val url = flow?.url ?: return
+        if (alreadyFound) return // the flow was found despite the error
+        alreadySetUp = false // the bridge might have been set up in an error page
         attempts++
         logger.info("Retrying to load flow (attempt $attempts)")
-        webView.loadUrl(url)
+        load(url)
+    }
+
+    private fun load(url: String) {
+        val hasFragment = url.contains("#")
+        val isCurrentUrl = webView.url?.normalizedUrl() == url.normalizedUrl()
+        if (hasFragment && isCurrentUrl) {
+            // calling loadUrl here would only scroll the page to the fragment
+            webView.reload()
+        } else {
+            webView.loadUrl(url)
+        }
     }
 
     // Bridge API
@@ -430,6 +449,20 @@ internal sealed class FlowBridgeResponse {
 private fun createRetryRunnable(ref: WeakReference<FlowBridge>) = Runnable {
     val bridge = ref.get() ?: return@Runnable
     bridge.reload()
+}
+
+// URL
+
+// The webview reports its URL with a lowercase host and a non-empty path
+private fun String.normalizedUrl(): Uri {
+    val uri = toUri()
+    val builder = uri.buildUpon()
+    builder.scheme(uri.scheme?.lowercase())
+    builder.encodedAuthority(uri.encodedAuthority?.lowercase())
+    if (uri.encodedPath.isNullOrEmpty()) {
+        builder.encodedPath("/")
+    }
+    return builder.build()
 }
 
 // JavaScript
