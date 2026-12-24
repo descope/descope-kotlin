@@ -19,7 +19,8 @@ internal fun ByteArray.toBase64(): String {
 // JSON -> Map/List
 
 internal fun JSONObject.stringOrEmptyAsNull(key: String): String? = try {
-    getString(key).ifEmpty { null }
+    // on Android getString returns "null" for JSON null values
+    if (isNull(key)) null else getString(key).ifEmpty { null }
 } catch (_: JSONException) {
     null
 }
