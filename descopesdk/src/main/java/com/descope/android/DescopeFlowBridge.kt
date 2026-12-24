@@ -32,6 +32,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.lang.ref.WeakReference
+import java.util.UUID
 
 private const val retryWindow = 10 * 1000L
 private const val retryInterval = 1250L
@@ -61,22 +62,36 @@ internal class FlowBridge(val webView: WebView) {
     private var startedAt = 0L
     private var attempts = 0
 
+    @Volatile
+    private var secret = UUID.randomUUID().toString()
+    private var origin: String? = null
+
     // JavaScript Interface
 
     private val javascriptInterface = object {
-        @JavascriptInterface fun onFound(data: String) = bridgeOnFound(data)
-        @JavascriptInterface fun onReady(tag: String) = bridgeOnReady(tag)
-        @JavascriptInterface fun onSuccess(data: String?, url: String) = bridgeOnSuccess(data, url)
-        @JavascriptInterface fun onAbort(reason: String) = bridgeOnAbort(reason)
-        @JavascriptInterface fun onError(error: String) = bridgeOnError(error)
-        @JavascriptInterface fun native(response: String?) = bridgeOnNative(response)
-        @JavascriptInterface fun onLog(tag: String, message: String) = bridgeOnLog(tag, message)
+        @JavascriptInterface fun onFound(secret: String?, origin: String, data: String) = verify(secret) { bridgeOnFound(origin, data) }
+        @JavascriptInterface fun onReady(secret: String?, tag: String) = verify(secret) { bridgeOnReady(tag) }
+        @JavascriptInterface fun onSuccess(secret: String?, data: String?, url: String) = verify(secret) { bridgeOnSuccess(data, url) }
+        @JavascriptInterface fun onAbort(secret: String?, reason: String) = verify(secret) { bridgeOnAbort(reason) }
+        @JavascriptInterface fun onError(secret: String?, error: String) = verify(secret) { bridgeOnError(error) }
+        @JavascriptInterface fun native(secret: String?, response: String?) = verify(secret) { bridgeOnNative(response) }
+        @JavascriptInterface fun onLog(secret: String?, tag: String, message: String) = verify(secret) { bridgeOnLog(tag, message) }
     }
 
-    private fun bridgeOnFound(data: String) {
+    // The interface above is exposed to every frame in every page, but only the flow page is given the secret
+    private fun verify(value: String?, block: () -> Unit) {
+        if (value != secret) {
+            logger.info("Bridge ignored message from untrusted webpage")
+            return
+        }
+        block()
+    }
+
+    private fun bridgeOnFound(origin: String, data: String) {
         logger.info("Received found event")
         val json = JSONObject(data)
         handler.post {
+            this.origin = origin
             attributes.refreshCookieName = json.stringOrEmptyAsNull("refreshCookieName")
             listener?.onFound()
         }
@@ -195,9 +210,9 @@ internal class FlowBridge(val webView: WebView) {
         }
         alreadySetUp = true
 
-        webView.evaluateJavascript(loggingScript, {})
+        webView.evaluateJavascript(makeLoggingScript(secret), {})
 
-        val setupScript = makeSetupScript(DescopeSystemInfo.getInstance(webView.context), isWalletSupported(webView.context))
+        val setupScript = makeSetupScript(DescopeSystemInfo.getInstance(webView.context), isWalletSupported(webView.context), secret)
         webView.evaluateJavascript(setupScript, {})
 
         listener?.onLoaded()
@@ -257,6 +272,8 @@ internal class FlowBridge(val webView: WebView) {
     fun start() {
         val url = flow?.url ?: return
         alreadySetUp = false
+        secret = UUID.randomUUID().toString()
+        origin = null
         startedAt = System.currentTimeMillis()
         attempts = 1
         webView.loadUrl(url)
@@ -308,7 +325,12 @@ document.head.appendChild(element)
 
     private fun call(function: String, vararg params: String) {
         val escaped = params.joinToString(", ") { it.javaScriptLiteralString() }
-        val javascript = "window.descopeBridge.internal.$function($escaped)"
+        // the flow page might have been replaced, webpages can't override window.location
+        val javascript = """
+            if (window.location.origin === ${origin.javaScriptLiteralString()}) {
+                window.descopeBridge.internal.$function($escaped)
+            }
+        """
         webView.evaluateJavascript(javascript, {})
     }
 }
@@ -423,8 +445,9 @@ private fun String.javaScriptAnonymousFunction() = """
     })()
 """
 
-private const val loggingScript = """
+private fun makeLoggingScript(secret: String) = """
 (function() {
+    const secret = ${secret.javaScriptLiteralString()}
     function stringify(args) {
         return Array.from(args).map(arg => {
             if (!arg) return ""
@@ -432,16 +455,16 @@ private const val loggingScript = """
             return JSON.stringify(arg)
         }).join(' ')
     }
-    window.onerror = function() { flow.onLog('fail', stringify(arguments)); return true; };
-    window.console.error = function() { flow.onLog('error', stringify(arguments)); };
-    window.console.warn = function() { flow.onLog('warn', stringify(arguments)); };
-    window.console.info = function() { flow.onLog('info', stringify(arguments)); };
-    window.console.debug = function() { flow.onLog('debug', stringify(arguments)); };
-    window.console.log = function() { flow.onLog('log', stringify(arguments)); };
+    window.onerror = function() { flow.onLog(secret, 'fail', stringify(arguments)); return true; };
+    window.console.error = function() { flow.onLog(secret, 'error', stringify(arguments)); };
+    window.console.warn = function() { flow.onLog(secret, 'warn', stringify(arguments)); };
+    window.console.info = function() { flow.onLog(secret, 'info', stringify(arguments)); };
+    window.console.debug = function() { flow.onLog(secret, 'debug', stringify(arguments)); };
+    window.console.log = function() { flow.onLog(secret, 'log', stringify(arguments)); };
 })();
 """
 
-private fun makeSetupScript(systemInfo: SystemInfo, walletSupported: Boolean) = """
+private fun makeSetupScript(systemInfo: SystemInfo, walletSupported: Boolean, secret: String) = """
 
 window.descopeBridge = {
     hostInfo: {
@@ -458,7 +481,7 @@ window.descopeBridge = {
 
     abortFlow(reason) {
         this.internal.aborted = true
-        flow.onAbort(typeof reason == 'string' ? reason : '')
+        flow.onAbort(this.internal.secret, typeof reason == 'string' ? reason : '')
     },
 
     startFlow() {
@@ -466,6 +489,8 @@ window.descopeBridge = {
     },
 
     internal: {
+        secret: ${secret.javaScriptLiteralString()},
+
         component: null,
 
         aborted: false,
@@ -495,7 +520,7 @@ window.descopeBridge = {
                 refreshCookieName: this.component.refreshCookieName || null,
             }
 
-            flow.onFound(JSON.stringify(attributes))
+            flow.onFound(this.secret, window.location.origin, JSON.stringify(attributes))
             return true
         },
 
@@ -509,7 +534,7 @@ window.descopeBridge = {
             this.updateClientInputs(clientInputs)
 
             if (this.component.flowStatus === 'error') {
-                flow.onError('The flow failed during initialization')
+                flow.onError(this.secret, 'The flow failed during initialization')
             } else if (this.component.flowStatus === 'ready' || this.component.shadowRoot?.querySelector('descope-container')) {
                 this.postReady('immediate') // can only happen in old web-components without lazy init
             } else {
@@ -519,16 +544,16 @@ window.descopeBridge = {
             }
 
             this.component.addEventListener('bridge', (event) => {
-                flow.native(JSON.stringify(event.detail))
+                flow.native(this.secret, JSON.stringify(event.detail))
             })
 
             this.component.addEventListener('error', (event) => {
-                flow.onError(JSON.stringify(event.detail))
+                flow.onError(this.secret, JSON.stringify(event.detail))
             })
 
             this.component.addEventListener('success', (event) => {
                 const response = (event.detail && Object.keys(event.detail).length) ? JSON.stringify(event.detail) : null
-                flow.onSuccess(response, window.location.href)
+                flow.onSuccess(this.secret, response, window.location.href)
             })
 
             // ensure we support old web-components without this function
@@ -539,11 +564,11 @@ window.descopeBridge = {
 
         postReady(tag) {
             if (!this.component.bridgeVersion) {
-                flow.onError('The flow is using an unsupported web component version')
+                flow.onError(this.secret, 'The flow is using an unsupported web component version')
                 return
             }
             this.disableTouchInteractions()
-            flow.onReady(tag)
+            flow.onReady(this.secret, tag)
         },
 
         updateConfigHeaders() {
