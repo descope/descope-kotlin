@@ -78,7 +78,8 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
         restoreCredentials = RestoreCredentials(client)
         sessionManager = initDefaultManager(context, config)
         if (config.autoRegisterRestoreCredentials && isWebAuthnSupported) {
-            sessionManager.registerRestoreCredentials = { restoreCredentials.register(context.applicationContext, it) }
+            val applicationContext = context.applicationContext
+            sessionManager.registerRestoreCredentials = { restoreCredentials.register(applicationContext, it) }
         }
     }
 
