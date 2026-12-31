@@ -49,6 +49,17 @@ class DescopeConfig(val projectId: String) {
      *  any need to use it.
      */
     var networkClient: DescopeNetworkClient? = null
+
+    /**
+     * Whether the default session manager should take care of registering restore credentials.
+     *
+     * The default value of this property is `false`. When set to `true` the session manager
+     * registers restore credentials for any session it manages that doesn't have them yet,
+     * after the user signs in or when the session is refreshed.
+     *
+     * See the documentation for [DescopeRestoreCredentials] for more details.
+     */
+    var autoRegisterRestoreCredentials: Boolean = false
 }
 
 /**

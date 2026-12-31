@@ -257,6 +257,20 @@ internal data class PasskeyStartServerResponse(
     }
 }
 
+internal data class RestoreCredentialsStartServerResponse(
+    val transactionId: String,
+    val options: String,
+) {
+    companion object {
+        fun fromJson(json: String, cookies: List<HttpCookie>) = JSONObject(json).run {
+            RestoreCredentialsStartServerResponse(
+                transactionId = getString("transactionId"),
+                options = getString("options"),
+            )
+        }
+    }
+}
+
 internal data class WalletStartServerResponse(
     val transactionId: String,
     val requests: JSONArray,

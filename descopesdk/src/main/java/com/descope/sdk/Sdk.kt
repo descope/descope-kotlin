@@ -19,9 +19,11 @@ import com.descope.internal.routes.Otp
 import com.descope.internal.routes.Passkey
 import com.descope.internal.routes.Password
 import com.descope.internal.routes.Push
+import com.descope.internal.routes.RestoreCredentials
 import com.descope.internal.routes.Sso
 import com.descope.internal.routes.Totp
 import com.descope.internal.routes.Wallet
+import com.descope.internal.routes.isWebAuthnSupported
 import com.descope.internal.others.with
 import com.descope.session.DescopeSessionManager
 import com.descope.session.SessionStorage
@@ -29,6 +31,7 @@ import com.descope.types.DescopeException
 
 class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.() -> Unit) {
     var sessionManager: DescopeSessionManager
+    val restoreCredentials: DescopeRestoreCredentials
     val auth: DescopeAuth
     val otp: DescopeOtp
     val totp: DescopeTotp
@@ -72,7 +75,11 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
         push = Push(client)
         flow = Flow(client)
         // init session manager
+        restoreCredentials = RestoreCredentials(client)
         sessionManager = initDefaultManager(context, config)
+        if (config.autoRegisterRestoreCredentials && isWebAuthnSupported) {
+            sessionManager.registerRestoreCredentials = { restoreCredentials.register(context.applicationContext, it) }
+        }
     }
 
     /**

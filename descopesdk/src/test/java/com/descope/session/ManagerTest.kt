@@ -275,7 +275,7 @@ private fun makeJwt(expiresIn: Long): String {
     return listOf(header, payload, "signature").joinToString(".") { encoder.encodeToString(it.toByteArray()) }
 }
 
-private class MockAuth(private val refresh: suspend () -> RefreshResponse) : DescopeAuth {
+internal class MockAuth(private val refresh: suspend () -> RefreshResponse) : DescopeAuth {
     override suspend fun refreshSession(refreshJwt: String): RefreshResponse = refresh()
     override suspend fun me(refreshJwt: String): DescopeUser = throw NotImplementedError()
     override suspend fun tenants(dct: Boolean, tenantIds: List<String>, refreshJwt: String): List<DescopeTenant> = throw NotImplementedError()

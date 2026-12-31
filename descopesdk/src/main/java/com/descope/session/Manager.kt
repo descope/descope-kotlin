@@ -10,6 +10,7 @@ import com.descope.internal.others.error
 import com.descope.internal.others.info
 import com.descope.sdk.DescopeAuth
 import com.descope.sdk.DescopeLogger
+import com.descope.sdk.DescopeRestoreCredentials
 import com.descope.types.DescopeException
 import com.descope.types.DescopeUser
 import com.descope.types.RefreshResponse
@@ -18,8 +19,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -88,6 +91,10 @@ import kotlin.concurrent.timer
  * While the application is in the foreground the session manager periodically checks
  * if the session needs to be refreshed (every 30 seconds by default), and refreshes it
  * if it's about to expire (within 60 seconds by default) or if it's already expired.
+ *
+ * The session manager can also take care of registering restore credentials, so the user
+ * stays signed in when they move to a new device. See the documentation for
+ * [DescopeRestoreCredentials] for more details.
  *
  * The session manager must be created and used on the main thread, and all updates
  * to its [session] are performed on the main thread.
@@ -209,8 +216,10 @@ class DescopeSessionManager internal constructor(
     @MainThread
     fun manageSession(session: DescopeSession) {
         val current = this.session
+        if (current?.refreshJwt != session.refreshJwt) resetRegistration()
         this.session = session
         storage.saveSession(session)
+        startRegistrationIfNeeded()
         // notify the listeners if the session has been updated
         if (current == null) return
         if (current.sessionJwt != session.sessionJwt || current.refreshJwt != session.refreshJwt) {
@@ -237,6 +246,7 @@ class DescopeSessionManager internal constructor(
      */
     @MainThread
     fun clearSession() {
+        resetRegistration()
         session = null
         storage.removeSession()
     }
@@ -258,6 +268,9 @@ class DescopeSessionManager internal constructor(
      */
     suspend fun refreshSessionIfNeeded() {
         withContext(Dispatchers.Main.immediate) {
+            // a registration in flight replaces the tokens so the session might not need a refresh after it
+            if (session?.let { shouldRefresh(it) } == true) registration?.join()
+
             val current = session
             if (current == null || !shouldRefresh(current)) return@withContext
 
@@ -322,6 +335,7 @@ class DescopeSessionManager internal constructor(
     private fun onUpdateTokens() {
         val session = session ?: return
         storage.saveSession(session)
+        startRegistrationIfNeeded()
         notifyListeners { it.onUpdateTokens(session) }
     }
 
@@ -379,6 +393,53 @@ class DescopeSessionManager internal constructor(
             return Result.failure(e)
         } finally {
             refreshes.remove(current.sessionJwt)
+        }
+    }
+
+    // Restore credentials
+
+    internal var registerRestoreCredentials: (suspend (refreshJwt: String) -> RefreshResponse)? = null
+
+    // kept after it completes so there's only one attempt for every session
+    private var registration: Job? = null
+
+    private fun resetRegistration() {
+        registration?.cancel()
+        registration = null
+    }
+
+    // called whenever the session tokens are replaced
+    private fun startRegistrationIfNeeded() {
+        val register = registerRestoreCredentials ?: return
+        val current = session ?: return
+        if (registration != null || !isForeground || current.hasRestoreCredentials || current.refreshToken.isExpired) return
+        // the refresh token is about to be replaced
+        if (current.sessionJwt in refreshes) return
+        registration = refreshScope.launch {
+            try {
+                performRegistration(register, current)
+            } catch (e: Exception) {
+                if (isActive) onRegistrationFailure(e)
+            }
+        }
+    }
+
+    private suspend fun performRegistration(register: suspend (String) -> RefreshResponse, current: DescopeSession) {
+        logger.info("Registering restore credentials for session")
+        val response = register(current.refreshJwt)
+        if (session?.refreshJwt == current.refreshJwt) {
+            session = session?.withUpdatedTokens(response)
+            onUpdateTokens()
+        } else {
+            logger.info("Skipping restore credentials because session has changed in the meantime")
+        }
+    }
+
+    private fun onRegistrationFailure(e: Exception) {
+        if (e == DescopeException.networkError) {
+            logger.debug("Ignoring network error when registering restore credentials")
+        } else {
+            logger.error("Failed to register restore credentials", e)
         }
     }
 

@@ -592,6 +592,77 @@ try {
 // Exit loading state...
 ```
 
+### Restore Credentials
+
+Users can stay signed in when they move to a new device, using Android's [Restore Credentials](https://developer.android.com/identity/sign-in/restore-credentials).
+Enable restore credentials in the Descope console, and add your app's signing certificate fingerprints there.
+If you use Play App Signing make sure to add the fingerprint of the app signing key rather than the upload key.
+Restore credentials require Android 9 (API 28) or later and Google Play services.
+
+In most circumstances it's recommended to let the session manager take care of registering
+restore credentials after the user signs in:
+
+```kotlin
+Descope.setup(this, projectId = "<Your-Project-Id>") {
+    autoRegisterRestoreCredentials = true
+}
+```
+
+When the application is launched and there's no active session, try to restore it before
+showing the login screen.
+
+**Note:** Restoring a session performs network requests, so make sure to switch the user
+interface to a loading state before calling `restore`.
+
+```kotlin
+if (Descope.sessionManager.session == null) {
+    // Enter loading state...
+
+    val authResponse = try {
+        Descope.restoreCredentials.restore(context)
+    } catch (e: DescopeException) {
+        // Handle errors here
+        null
+    }
+    if (authResponse != null) {
+        Descope.sessionManager.manageSession(DescopeSession(authResponse))
+    }
+
+    // Exit loading state...
+}
+```
+
+When the user wants to sign out of the application we also clear the restore credentials,
+otherwise they might be signed in again on the next launch:
+
+```kotlin
+Descope.sessionManager.clearSession()
+try {
+    Descope.restoreCredentials.clear(context)
+} catch (e: DescopeException) {
+    // Handle errors here
+}
+```
+
+If you don't use the default session manager, or if only some users should have restore credentials,
+you can call `register` directly instead. It's best to do this right after the user signs in
+or after the session is refreshed, but never while it's being refreshed. The returned tokens
+replace the ones in the session, so make sure to update it before using it again:
+
+```kotlin
+if (!session.hasRestoreCredentials) {
+    try {
+        val refreshResponse = Descope.restoreCredentials.register(context, session.refreshJwt)
+        Descope.sessionManager.updateTokens(refreshResponse)
+    } catch (e: DescopeException) {
+        // Handle errors here
+    }
+}
+```
+
+The refresh token is replaced when restore credentials are registered, so always read it
+from the active session rather than keeping a copy of it.
+
 ### Digital Wallets
 
 Users can sign in with an ID they keep in a digital wallet, such as a mobile driver's license, after they enroll it while signed in.

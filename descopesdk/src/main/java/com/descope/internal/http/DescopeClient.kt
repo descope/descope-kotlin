@@ -200,6 +200,38 @@ internal open class DescopeClient(internal val config: DescopeConfig, internal v
         ),
     )
 
+    // Restore Credentials
+
+    suspend fun restoreCredentialsRegisterStart(refreshJwt: String): RestoreCredentialsStartServerResponse = post(
+        route = "auth/restorecredentials/register/start",
+        decoder = RestoreCredentialsStartServerResponse::fromJson,
+        headers = authorization(refreshJwt),
+    )
+
+    suspend fun restoreCredentialsRegisterFinish(transactionId: String, response: String, refreshJwt: String): JwtServerResponse = post(
+        route = "auth/restorecredentials/register/finish",
+        decoder = JwtServerResponse::fromJson,
+        headers = authorization(refreshJwt),
+        body = mapOf(
+            "transactionId" to transactionId,
+            "response" to response,
+        ),
+    )
+
+    suspend fun restoreCredentialsRestoreStart(): RestoreCredentialsStartServerResponse = post(
+        route = "auth/restorecredentials/restore/start",
+        decoder = RestoreCredentialsStartServerResponse::fromJson,
+    )
+
+    suspend fun restoreCredentialsRestoreFinish(transactionId: String, response: String): JwtServerResponse = post(
+        route = "auth/restorecredentials/restore/finish",
+        decoder = JwtServerResponse::fromJson,
+        body = mapOf(
+            "transactionId" to transactionId,
+            "response" to response,
+        ),
+    )
+
     // Wallet
 
     suspend fun walletSignInStart(loginId: String, origin: String, options: List<SignInOptions>?): WalletStartServerResponse = post(

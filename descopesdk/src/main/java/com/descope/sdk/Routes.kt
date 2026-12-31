@@ -7,6 +7,7 @@ import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsIntent
 import com.descope.Descope
 import com.descope.session.DescopeSession
+import com.descope.session.DescopeSessionManager
 import com.descope.types.AuthenticationResponse
 import com.descope.types.DeliveryMethod
 import com.descope.types.DescopeException
@@ -1141,4 +1142,88 @@ interface DescopePush {
      * @param refreshJwt the refreshJwt from an active [DescopeSession].
      */
     suspend fun finish(transactionId: String, approved: Boolean, refreshJwt: String)
+}
+
+/**
+ * Restore user sessions on new devices using restore credentials.
+ *
+ * Android's [Restore Credentials](https://developer.android.com/identity/sign-in/restore-credentials)
+ * feature transfers restore credentials to the user's new device when it's set up from their
+ * previous one. The credentials are registered while the user is signed in, and can then be used
+ * on the new device to restore their session without requiring them to sign in again.
+ *
+ * In most circumstances it's recommended to let the session manager take care of registering
+ * restore credentials, by enabling it when initializing the Descope SDK:
+ *
+ *     Descope.setup(this, projectId = "...") {
+ *         autoRegisterRestoreCredentials = true
+ *     }
+ *
+ * If you don't use the default [DescopeSessionManager], or if only some users should have restore
+ * credentials, you can call [register] directly instead.
+ *
+ * The operations in this interface are all suspending functions that don't display any UI.
+ * Restore credentials require Android 9 (API 28) or later. On earlier versions [register]
+ * fails, [restore] returns `null` and [clear] does nothing.
+ *
+ * - **Important**: Before restore credentials can be used, enable them and add your app's signing
+ * certificate fingerprints in the Descope console. If you use Play App Signing make sure to
+ * add the fingerprint of the app signing key rather than the upload key.
+ */
+interface DescopeRestoreCredentials {
+    /**
+     * Registers restore credentials for an active [DescopeSession].
+     *
+     * In most circumstances it's recommended to let the session manager take care of this
+     * by setting `autoRegisterRestoreCredentials` to `true` in the [DescopeConfig].
+     *
+     * The tokens in the returned value replace the ones in the session, so make sure to
+     * update it before using it again:
+     *
+     *     val refreshResponse = Descope.restoreCredentials.register(context, session.refreshJwt)
+     *     Descope.sessionManager.updateTokens(refreshResponse)
+     *
+     * An application only has one set of restore credentials on each device, so any existing ones
+     * are replaced. You can check the `hasRestoreCredentials` property in the [DescopeSession] to
+     * see if they were already registered for it.
+     *
+     * - **Important**: Don't call this function while the session is being refreshed. It's best
+     * to call it right after the user signs in or after the session is refreshed.
+     *
+     * @param context The Android context being run.
+     * @param refreshJwt The `refreshJwt` from an active [DescopeSession].
+     * @return A [RefreshResponse] with the updated tokens.
+     */
+    suspend fun register(context: Context, refreshJwt: String): RefreshResponse
+
+    /**
+     * Restores the user's session using restore credentials from their previous device.
+     *
+     * Call this function when the application is launched and there's no active session:
+     *
+     *     if (Descope.sessionManager.session == null) {
+     *         val authResponse = Descope.restoreCredentials.restore(context)
+     *         if (authResponse != null) {
+     *             Descope.sessionManager.manageSession(DescopeSession(authResponse))
+     *         }
+     *     }
+     *
+     * - **Important**: This function performs network requests, so make sure to switch the user
+     * interface to a loading state before calling it.
+     *
+     * @param context The Android context being run.
+     * @return An [AuthenticationResponse] value if the session was restored, or `null` if
+     * there's no session to restore and the user needs to sign in.
+     */
+    suspend fun restore(context: Context): AuthenticationResponse?
+
+    /**
+     * Clears the restore credentials from this device.
+     *
+     * You should call this function when the user signs out of the application, otherwise they
+     * might be signed in again the next time [restore] is called.
+     *
+     * @param context The Android context being run.
+     */
+    suspend fun clear(context: Context)
 }
