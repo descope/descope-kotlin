@@ -134,6 +134,9 @@ class DescopeException(
         val customTabFailed = DescopeException(code = "K130001", desc = "Custom Tab failed to open")
         val customTabCancelled = DescopeException(code = "K130002", desc = "Custom Tab cancelled")
 
+        val restoreCredentialsFailed = DescopeException(code = "K150001", desc = "Restore credentials request failed")
+        val restoreCredentialsRejected = DescopeException(code = "E067305", desc = API_DESC)
+
         // Internal
 
         // These errors are not expected to happen in common usage and there shouldn't be

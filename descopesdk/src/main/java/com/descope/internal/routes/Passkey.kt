@@ -76,7 +76,7 @@ internal class Passkey(override val client: DescopeClient) : Route, DescopePassk
 
 }
 
-private fun convertOptions(options: String): String {
+internal fun convertOptions(options: String): String {
     val root = try {
         JSONObject(options)
     } catch (_: Exception) {

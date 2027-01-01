@@ -14,6 +14,7 @@ import com.descope.sdk.DescopeOtp
 import com.descope.sdk.DescopePasskey
 import com.descope.sdk.DescopePassword
 import com.descope.sdk.DescopePush
+import com.descope.sdk.DescopeRestoreCredentials
 import com.descope.sdk.DescopeSdk
 import com.descope.sdk.DescopeSso
 import com.descope.sdk.DescopeTotp
@@ -75,6 +76,10 @@ object Descope {
         set(value) {
             sdk.sessionManager = value
         }
+
+    /** Restoring sessions on new devices with Android's Restore Credentials. */
+    val restoreCredentials: DescopeRestoreCredentials
+        get() = sdk.restoreCredentials
 
     // Authentication functions that call the Descope API.
 

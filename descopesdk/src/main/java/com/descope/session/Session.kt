@@ -52,6 +52,10 @@ class DescopeSession {
     var user: DescopeUser
         private set
 
+    /** Whether restore credentials were registered for this session. */
+    val hasRestoreCredentials: Boolean
+        get() = refreshToken.claims["darc"] == true
+
     /**
      * Creates a new [DescopeSession] object.
      *
